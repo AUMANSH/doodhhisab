@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+.env*
+.ipynb_checkpoints/
+results/
+*.log
+*.zip
+!slips.zip
+samples/
+node_modules/
+.cache/
+scratch/

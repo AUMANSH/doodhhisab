@@ -88,9 +88,9 @@ class Reader:
         self.torch = torch
         self.mode = mode
         self.gpu = torch.cuda.get_device_name(0)
-        if mode == "bf16" and not torch.cuda.is_bf16_supported():
+        if mode == "bf16" and not torch.cuda.is_bf16_supported(including_emulation=False):
             raise RuntimeError("BF16 unavailable. Use int8 and nf4 on T4.")
-        self.dtype = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+        self.dtype = torch.bfloat16 if torch.cuda.is_bf16_supported(including_emulation=False) else torch.float16
         token = os.environ.get("HF_TOKEN") or None
         self.revision = revision or model_info(MODEL, token=token).sha
         opts = dict(token=token, trust_remote_code=True, revision=self.revision)
@@ -123,9 +123,9 @@ class Reader:
         messages = [{"role": "user", "content": [
             {"type": "image"}, {"type": "text", "text": prompt}]}]
         with self.torch.inference_mode():
-            text = self.processor.apply_chat_template(
+            text = self.processor.tokenizer.apply_chat_template(
                 messages, tokenize=False, add_generation_prompt=True)
-            batch = self.processor(text=[text], images=[image], return_tensors="pt")
+            batch = self.processor(text=text, images=[image], return_tensors="pt")
             inputs = {k: (v.to(device="cuda:0", dtype=self.dtype) if v.is_floating_point()
                           else v.to("cuda:0")) if self.torch.is_tensor(v) else v
                       for k, v in batch.items()}
@@ -134,5 +134,4 @@ class Reader:
             ids = self.model.generate(**inputs, max_new_tokens=192, do_sample=False)
             if not self.model.config.is_encoder_decoder:
                 ids = ids[:, inputs["input_ids"].shape[1]:]
-            decoder = getattr(self.processor, "tokenizer", self.processor)
-            return decoder.batch_decode(ids, skip_special_tokens=True)[0].strip()
+            return self.processor.post_process_image_text_to_text(ids)[0].strip()
